@@ -64,6 +64,14 @@ import {
               {{ chip }}
             </button>
           }
+          <button
+            type="button"
+            (click)="browseMapDatasets()"
+            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cobalt-50 hover:bg-cobalt-600 text-cobalt-700 hover:text-white border border-cobalt-200 hover:border-cobalt-600 font-semibold transition-colors"
+          >
+            <app-icon name="map" svgClass="w-3 h-3" />
+            <span>{{ i18n.t('home.browseMapDatasets') }}</span>
+          </button>
         </div>
       </section>
 
@@ -119,9 +127,17 @@ import {
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-sm font-semibold text-ink-900 group-hover:text-cobalt-600 transition-colors truncate">
-                      {{ i18n.lang() === 'nl' ? preset.titleNl : preset.titleEn }}
-                    </span>
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span class="text-sm font-semibold text-ink-900 group-hover:text-cobalt-600 transition-colors truncate">
+                        {{ i18n.lang() === 'nl' ? preset.titleNl : preset.titleEn }}
+                      </span>
+                      @if (preset.hasMap) {
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-cobalt-50 text-cobalt-700 border border-cobalt-200 text-[10px] font-semibold shrink-0">
+                          <app-icon name="map" svgClass="w-2.5 h-2.5" />
+                          <span>{{ i18n.t('datasets.mapBadge') }}</span>
+                        </span>
+                      }
+                    </div>
                     <app-icon name="arrowRight" svgClass="w-4 h-4 text-ink-400 group-hover:text-cobalt-600 shrink-0 transition-transform group-hover:translate-x-0.5" />
                   </div>
                   <p class="text-xs text-ink-500 line-clamp-1 mt-0.5">
@@ -275,6 +291,10 @@ export class ThemeBrowserComponent implements OnInit {
   quickSearch(term: string): void {
     this.searchQuery = term;
     this.submitSearch();
+  }
+
+  browseMapDatasets(): void {
+    this.router.navigate(['/search'], { queryParams: { map: '1' } });
   }
 
   openPreset(preset: QuickStartPreset): void {

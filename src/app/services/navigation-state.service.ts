@@ -7,6 +7,7 @@ export class NavigationStateService {
   readonly currentStep = signal<JourneyStep>(1);
   readonly activeThemeId = signal<number | null>(null);
   readonly activeThemeTitle = signal<string>('');
+  readonly activeReturnQueryParams = signal<Record<string, string> | null>(null);
   readonly activeDatasetId = signal<string>('');
   readonly activeDatasetTitle = signal<string>('');
 
@@ -14,14 +15,20 @@ export class NavigationStateService {
     this.currentStep.set(1);
     this.activeThemeId.set(null);
     this.activeThemeTitle.set('');
+    this.activeReturnQueryParams.set(null);
     this.activeDatasetId.set('');
     this.activeDatasetTitle.set('');
   }
 
-  setThemeContext(themeId: number | null, themeTitle: string): void {
+  setThemeContext(
+    themeId: number | null,
+    themeTitle: string,
+    returnQueryParams: Record<string, string> | null = null
+  ): void {
     this.currentStep.set(2);
     this.activeThemeId.set(themeId);
     this.activeThemeTitle.set(themeTitle);
+    this.activeReturnQueryParams.set(returnQueryParams);
     this.activeDatasetId.set('');
     this.activeDatasetTitle.set('');
   }

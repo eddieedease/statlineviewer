@@ -2420,8 +2420,11 @@ export class QueryStudioComponent implements OnInit {
 
   goBack(): void {
     const themeId = this.nav.activeThemeId();
+    const returnQp = this.nav.activeReturnQueryParams();
     if (themeId !== null) {
       this.router.navigate(['/theme', themeId]);
+    } else if (returnQp) {
+      this.router.navigate(['/search'], { queryParams: returnQp });
     } else {
       this.router.navigate(['/']);
     }

@@ -39,12 +39,16 @@ import {
               </div>
             } @else if (isSearchMode()) {
               <div class="w-12 h-12 rounded-2xl bg-cobalt-50 text-cobalt-600 border border-cobalt-100 flex items-center justify-center shrink-0">
-                <app-icon name="search" svgClass="w-6 h-6" />
+                <app-icon [name]="isMapCatalogMode() ? 'map' : 'search'" svgClass="w-6 h-6" />
               </div>
             }
 
             <div>
-              @if (isSearchMode()) {
+              @if (isMapCatalogMode()) {
+                <h1 class="text-2xl sm:text-3xl font-semibold text-ink-900 tracking-tight">
+                  {{ i18n.t('datasets.mapCatalogTitle') }}
+                </h1>
+              } @else if (isSearchMode()) {
                 <h1 class="text-2xl sm:text-3xl font-semibold text-ink-900 tracking-tight">
                   {{ i18n.t('datasets.searchResultsFor') }}
                   <span class="text-cobalt-600">“{{ searchQuery() }}”</span>
@@ -159,20 +163,40 @@ import {
           />
         </div>
 
-        <label class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-paper-300 text-xs sm:text-sm font-medium text-ink-700 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            [ngModel]="includeDiscontinued()"
-            (ngModelChange)="includeDiscontinued.set($event)"
-            class="w-4 h-4 rounded border-paper-300 text-cobalt-600 focus:ring-cobalt-500"
-          />
-          <span>{{ i18n.t('datasets.includeDiscontinued') }}</span>
-          @if (discontinuedCount() > 0) {
-            <span class="font-mono text-[11px] bg-paper-100 text-ink-500 px-2 py-0.5 rounded-full">
-              {{ discontinuedCount() }}
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            (click)="onlyWithMap.set(!onlyWithMap())"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all cursor-pointer select-none"
+            [class]="onlyWithMap()
+              ? 'bg-cobalt-600 text-white border-cobalt-600 shadow-sm'
+              : 'bg-white text-ink-700 border-paper-300 hover:border-cobalt-500 hover:text-cobalt-700'"
+          >
+            <app-icon name="map" svgClass="w-4 h-4" />
+            <span>{{ i18n.t('datasets.onlyWithMap') }}</span>
+            <span
+              class="font-mono text-[11px] px-2 py-0.5 rounded-full"
+              [class]="onlyWithMap() ? 'bg-white/20 text-white' : 'bg-cobalt-50 text-cobalt-700'"
+            >
+              {{ mapSupportedCount() }}
             </span>
-          }
-        </label>
+          </button>
+
+          <label class="inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-white border border-paper-300 text-xs sm:text-sm font-medium text-ink-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              [ngModel]="includeDiscontinued()"
+              (ngModelChange)="includeDiscontinued.set($event)"
+              class="w-4 h-4 rounded border-paper-300 text-cobalt-600 focus:ring-cobalt-500"
+            />
+            <span>{{ i18n.t('datasets.includeDiscontinued') }}</span>
+            @if (discontinuedCount() > 0) {
+              <span class="font-mono text-[11px] bg-paper-100 text-ink-500 px-2 py-0.5 rounded-full">
+                {{ discontinuedCount() }}
+              </span>
+            }
+          </label>
+        </div>
       </section>
 
       <!-- Dataset Cards -->
@@ -216,6 +240,15 @@ import {
                 {{ i18n.t('datasets.clearSearch') }}
               </button>
             }
+            @if (onlyWithMap()) {
+              <button
+                type="button"
+                (click)="onlyWithMap.set(false)"
+                class="px-4 py-2 rounded-xl bg-paper-100 hover:bg-paper-200 text-ink-800 text-sm font-semibold"
+              >
+                {{ i18n.t('datasets.showAllTables') }}
+              </button>
+            }
             @if (!includeDiscontinued() && discontinuedCount() > 0) {
               <button
                 type="button"
@@ -236,10 +269,12 @@ import {
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
           @for (table of visibleTables(); track table.Identifier) {
-            <button
-              type="button"
+            <article
+              role="button"
+              tabindex="0"
               (click)="openDataset(table)"
-              class="group text-left bg-white border border-paper-300 rounded-2xl p-5 shadow-sheet hover:shadow-sheet-hover hover:border-cobalt-500/70 hover:-translate-y-0.5 transition-all flex flex-col justify-between relative overflow-hidden"
+              (keydown.enter)="openDataset(table)"
+              class="group cursor-pointer text-left bg-white border border-paper-300 rounded-2xl p-5 shadow-sheet hover:shadow-sheet-hover hover:border-cobalt-500/70 hover:-translate-y-0.5 transition-all flex flex-col justify-between relative overflow-hidden"
             >
               <!-- Subtle left accent bar on hover -->
               <div class="absolute left-0 top-0 bottom-0 w-1 bg-transparent group-hover:bg-cobalt-600 transition-colors"></div>
@@ -255,7 +290,7 @@ import {
 
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center justify-between gap-2 mb-1.5">
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
                       @if (cbsApi.isTableActive(table)) {
                         <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-polder-50 text-polder-700 border border-polder-100">
                           <span class="w-1.5 h-1.5 rounded-full bg-polder-600"></span>
@@ -266,9 +301,20 @@ import {
                           {{ i18n.t('datasets.statusStopped') }}
                         </span>
                       }
+                      @if (cbsApi.hasMapSupport(table)) {
+                        <button
+                          type="button"
+                          (click)="openDatasetOnMap($event, table)"
+                          [title]="i18n.t('datasets.openOnMap')"
+                          class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-cobalt-50 hover:bg-cobalt-600 text-cobalt-700 hover:text-white border border-cobalt-200 hover:border-cobalt-600 transition-colors"
+                        >
+                          <app-icon name="map" svgClass="w-3 h-3" />
+                          <span>{{ i18n.t('datasets.mapBadge') }}</span>
+                        </button>
+                      }
                     </div>
 
-                    <span class="font-mono text-[11px] text-ink-400 group-hover:text-cobalt-600 transition-colors">
+                    <span class="font-mono text-[11px] text-ink-400 group-hover:text-cobalt-600 transition-colors shrink-0">
                       {{ table.Identifier }}
                     </span>
                   </div>
@@ -313,7 +359,7 @@ import {
                   <app-icon name="arrowRight" svgClass="w-3.5 h-3.5 transform group-hover:translate-x-0.5 transition-transform" />
                 </span>
               </div>
-            </button>
+            </article>
           }
         </div>
       }
@@ -330,6 +376,7 @@ export class DatasetListComponent implements OnInit {
   readonly displayLimit = 80;
 
   readonly isSearchMode = signal<boolean>(false);
+  readonly isMapCatalogMode = signal<boolean>(false);
   readonly searchQuery = signal<string>('');
   readonly themeId = signal<number | null>(null);
   readonly rootThemeNode = signal<ThemeTreeNode | null>(null);
@@ -341,6 +388,7 @@ export class DatasetListComponent implements OnInit {
   readonly loading = signal<boolean>(true);
   readonly localFilter = signal<string>('');
   readonly includeDiscontinued = signal<boolean>(false);
+  readonly onlyWithMap = signal<boolean>(false);
 
   readonly visibleSubthemes = computed(() => {
     const children = this.rootThemeNode()?.children || [];
@@ -352,12 +400,21 @@ export class DatasetListComponent implements OnInit {
     () => this.rawTables().filter((t) => !this.cbsApi.isTableActive(t)).length
   );
 
+  readonly mapSupportedCount = computed(() => {
+    const showStopped = this.includeDiscontinued();
+    return this.rawTables().filter(
+      (t) => (showStopped || this.cbsApi.isTableActive(t)) && this.cbsApi.hasMapSupport(t)
+    ).length;
+  });
+
   readonly filteredTables = computed(() => {
     const query = this.localFilter().trim().toLowerCase();
     const showStopped = this.includeDiscontinued();
+    const mapOnly = this.onlyWithMap();
 
     return this.rawTables().filter((t) => {
       if (!showStopped && !this.cbsApi.isTableActive(t)) return false;
+      if (mapOnly && !this.cbsApi.hasMapSupport(t)) return false;
       if (!query) return true;
       return (
         (t.Title || '').toLowerCase().includes(query) ||
@@ -374,10 +431,13 @@ export class DatasetListComponent implements OnInit {
     effect(() => {
       const lang = this.i18n.lang();
       const searchMode = this.isSearchMode();
+      const mapCatalog = this.isMapCatalogMode();
       const q = this.searchQuery();
       const tid = this.themeId();
 
-      if (searchMode && q) {
+      if (mapCatalog) {
+        void this.loadAllMapCatalog(lang);
+      } else if (searchMode && q) {
         void this.loadSearchResults(lang, q);
       } else if (!searchMode && tid !== null) {
         void this.loadTheme(lang, tid);
@@ -390,6 +450,7 @@ export class DatasetListComponent implements OnInit {
       const idParam = params.get('themeId');
       if (idParam !== null) {
         this.isSearchMode.set(false);
+        this.isMapCatalogMode.set(false);
         this.themeId.set(Number(idParam));
         this.selectedSubTheme.set(null);
         this.selectedDeepSubTheme.set(null);
@@ -399,11 +460,20 @@ export class DatasetListComponent implements OnInit {
 
     this.route.queryParamMap.subscribe((qParams) => {
       const q = qParams.get('q');
-      if (q !== null) {
+      const mapOnly = qParams.get('map') === '1';
+      if (mapOnly) {
         this.isSearchMode.set(true);
+        this.isMapCatalogMode.set(true);
+        this.onlyWithMap.set(true);
+        this.searchQuery.set('');
+        this.themeId.set(null);
+        this.nav.setThemeContext(null, this.i18n.t('datasets.mapCatalogTitle'), { map: '1' });
+      } else if (q !== null) {
+        this.isSearchMode.set(true);
+        this.isMapCatalogMode.set(false);
         this.searchQuery.set(q);
         this.themeId.set(null);
-        this.nav.setThemeContext(null, `"${q}"`);
+        this.nav.setThemeContext(null, `"${q}"`, { q });
       }
     });
   }
@@ -466,8 +536,25 @@ export class DatasetListComponent implements OnInit {
     }
   }
 
+  async loadAllMapCatalog(lang = this.i18n.lang()): Promise<void> {
+    this.loading.set(true);
+    try {
+      const all = await this.cbsApi.getCatalogTables(lang);
+      this.rawTables.set(all);
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
   openDataset(table: CbsTableSummary): void {
     this.router.navigate(['/dataset', table.Identifier]);
+  }
+
+  openDatasetOnMap(event: MouseEvent, table: CbsTableSummary): void {
+    event.stopPropagation();
+    this.router.navigate(['/dataset', table.Identifier], {
+      queryParams: { chart: 'map' }
+    });
   }
 
   cleanSummary(summary: string): string {

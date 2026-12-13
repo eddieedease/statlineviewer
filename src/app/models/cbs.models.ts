@@ -33,6 +33,7 @@ export interface CbsTableSummary {
   ColumnCount?: number;
   DefaultPresentation?: string;
   DefaultSelection?: string;
+  GraphTypes?: string;
   ReasonDelivery?: string;
 }
 
@@ -175,6 +176,7 @@ export interface QuickStartPreset {
   questionNl: string;
   questionEn: string;
   accent: 'cobalt' | 'ochre' | 'polder';
+  hasMap?: boolean;
 }
 
 export interface ChartSeriesData {

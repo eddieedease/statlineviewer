@@ -62,7 +62,8 @@ export const QUICK_START_PRESETS: QuickStartPreset[] = [
     titleEn: 'Average house prices by region',
     questionNl: 'Wat kost een bestaande koopwoning gemiddeld in Nederland en per provincie?',
     questionEn: 'What is the average purchase price of existing owner-occupied homes by region?',
-    accent: 'polder'
+    accent: 'polder',
+    hasMap: true
   },
   {
     id: 'labour',
@@ -95,6 +96,11 @@ export class CbsApiService {
     return true;
   }
 
+  hasMapSupport(table: Pick<CbsTableSummary, 'GraphTypes'>): boolean {
+    if (!table.GraphTypes) return false;
+    return table.GraphTypes.split(',').some((t) => t.trim().toLowerCase() === 'map');
+  }
+
   async getThemeTree(lang: AppLanguage): Promise<ThemeTreeNode[]> {
     const cached = this.themeTreeCache.get(lang);
     if (cached) return cached;
@@ -118,7 +124,7 @@ export class CbsApiService {
     const promise = (async () => {
       const filter = encodeURIComponent(`Catalog eq 'CBS' and Language eq '${lang}'`);
       const select =
-        'ID,Identifier,Title,ShortTitle,Summary,Period,Frequency,Updated,OutputStatus,Language,Catalog,RecordCount,ColumnCount,ReasonDelivery';
+        'ID,Identifier,Title,ShortTitle,Summary,Period,Frequency,Updated,OutputStatus,Language,Catalog,RecordCount,ColumnCount,GraphTypes,ReasonDelivery';
       const url = `${CATALOG_BASE}/Tables?$format=json&$filter=${filter}&$select=${select}`;
       const tables = await this.fetchAllPages<CbsTableSummary>(url, 10);
       // Sort newest updated first for better defaults
