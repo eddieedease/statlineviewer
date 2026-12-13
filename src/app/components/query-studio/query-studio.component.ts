@@ -528,7 +528,7 @@ interface TableColumn {
                   @for (kpi of kpiCards(); track kpi.label) {
                     <div class="rounded-2xl bg-paper-50 border border-paper-200/90 px-4 py-3">
                       <div class="text-[11px] font-medium text-ink-500 mb-1 truncate">{{ kpi.label }}</div>
-                      <div class="font-mono text-lg sm:text-xl font-semibold text-ink-900 tabular-nums flex items-baseline gap-1.5">
+                      <div class="text-lg sm:text-xl font-semibold text-ink-900 tabular-nums flex items-baseline gap-1.5">
                         <span
                           [class]="kpi.trend === 'up' ? 'text-polder-700' : kpi.trend === 'down' ? 'text-ochre-600' : 'text-ink-900'"
                         >
@@ -701,7 +701,7 @@ interface TableColumn {
                             @for (col of tableColumns(); track col.key) {
                               <td
                                 class="px-4 py-2.5 whitespace-nowrap"
-                                [class]="col.isNumeric ? 'text-right font-mono tabular-nums text-ink-900 font-medium' : 'text-ink-700'"
+                                [class]="col.isNumeric ? 'text-right tabular-nums text-ink-900 font-medium' : 'text-ink-700'"
                               >
                                 @if (col.isNumeric) {
                                   {{ i18n.formatNumber(asNumber(row[col.key]), col.decimals) }}

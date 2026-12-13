@@ -332,7 +332,7 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
               const formatted = formatVal(p.value, meta?.decimals ?? data.decimals);
               return `<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:4px">
                 <span style="display:flex;align-items:center;gap:6px;opacity:0.9">${p.marker}<span>${p.seriesName}</span></span>
-                <span style="font-family:'JetBrains Mono',monospace;font-weight:600">${formatted}${unit ? ' ' + unit : ''}</span>
+                <span style="font-family:'Source Sans 3','Segoe UI',sans-serif;font-variant-numeric:tabular-nums;font-weight:600">${formatted}${unit ? '<span style="font-weight:400;opacity:0.8"> ' + unit + '</span>' : ''}</span>
               </div>`;
             })
             .join('');
@@ -385,7 +385,7 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
         },
         axisLabel: {
           color: '#596375',
-          fontFamily: 'JetBrains Mono, monospace',
+          fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
           fontSize: 11,
           formatter: (val: number) => formatCompact(val)
         },

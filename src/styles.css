@@ -12,6 +12,7 @@
     background-image: radial-gradient(rgba(20, 25, 35, 0.045) 1px, transparent 0);
     background-size: 24px 24px;
     color: #141923;
+    font-synthesis: none;
   }
 }
 
