@@ -2121,11 +2121,26 @@ export class QueryStudioComponent implements OnInit {
       return [...selectedItems, ...unselectedItems].slice(0, 120);
     }
 
-    return all
-      .filter(
-        (i) => i.Title.toLowerCase().includes(q) || i.Key.trim().toLowerCase().includes(q)
-      )
-      .slice(0, 120);
+    const matches = all.filter(
+      (i) => i.Title.toLowerCase().includes(q) || i.Key.trim().toLowerCase().includes(q)
+    );
+
+    if (dim.isTime) {
+      // Surface exact & yearly (JJ00) matches first, then newest matching periods
+      const exactOrYearly: CbsDimensionItem[] = [];
+      const others: CbsDimensionItem[] = [];
+      for (const item of [...matches].reverse()) {
+        const titleLower = item.Title.trim().toLowerCase();
+        if (titleLower === q || item.Key.trim().endsWith('JJ00')) {
+          exactOrYearly.push(item);
+        } else {
+          others.push(item);
+        }
+      }
+      return [...exactOrYearly, ...others].slice(0, 120);
+    }
+
+    return matches.slice(0, 120);
   }
 
   summarizeDimensionSelection(dim: CbsDimensionMeta): string {

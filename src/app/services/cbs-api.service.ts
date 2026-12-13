@@ -220,27 +220,49 @@ export class CbsApiService {
 
       const topicGroups = this.buildTopicGroups(props, numericTopics.length > 0 ? numericTopics : topics);
 
-      // Load dimension option lists in parallel (cap at 1000 per dimension to keep huge GeoDetail tables snappy)
+      // Load dimension option lists in parallel.
+      // Fetch all items for TimeDimension, GeoDimension, and standard Dimensions (CBS returns up to 10,000 per page).
+      // Only cap massive GeoDetail tables (e.g. 16,000+ neighborhoods), using $top=1001 to reliably detect truncation
+      // since CBS OData v3 omits odata.nextLink whenever $top is present.
       const dimensions: CbsDimensionMeta[] = await Promise.all(
         dimensionProps.map(async (prop) => {
-          const url = `${API_BASE}/${tableId}/${prop.Key}?$format=json&$top=1000`;
+          const isTime = prop.Type === 'TimeDimension' || prop.Key === 'Perioden';
+          const isGeo = prop.Type === 'GeoDimension' || prop.Type === 'GeoDetail';
+          const isGeoDetail = prop.Type === 'GeoDetail';
+
           try {
-            const res = await firstValueFrom(this.http.get<ODataResponse<CbsDimensionItem>>(url));
-            const items = res.value || [];
+            if (isGeoDetail) {
+              const url = `${API_BASE}/${tableId}/${prop.Key}?$format=json&$top=1001`;
+              const res = await firstValueFrom(this.http.get<ODataResponse<CbsDimensionItem>>(url));
+              const raw = res.value || [];
+              const truncated = raw.length > 1000 || Boolean(res['odata.nextLink']);
+              const items = truncated ? raw.slice(0, 1000) : raw;
+              return {
+                property: prop,
+                items,
+                isTime,
+                isGeo,
+                totalCount: items.length,
+                truncated
+              };
+            }
+
+            const url = `${API_BASE}/${tableId}/${prop.Key}?$format=json`;
+            const { items, truncated } = await this.fetchPagesWithMeta<CbsDimensionItem>(url, 5);
             return {
               property: prop,
               items,
-              isTime: prop.Type === 'TimeDimension' || prop.Key === 'Perioden',
-              isGeo: prop.Type === 'GeoDimension' || prop.Type === 'GeoDetail',
+              isTime,
+              isGeo,
               totalCount: items.length,
-              truncated: Boolean(res['odata.nextLink'])
+              truncated
             };
           } catch {
             return {
               property: prop,
               items: [],
-              isTime: prop.Type === 'TimeDimension',
-              isGeo: prop.Type === 'GeoDimension' || prop.Type === 'GeoDetail',
+              isTime,
+              isGeo,
               totalCount: 0,
               truncated: false
             };
@@ -268,9 +290,9 @@ export class CbsApiService {
     dimensionKey: string,
     searchText: string
   ): Promise<CbsDimensionItem[]> {
-    const escaped = searchText.trim().replace(/'/g, "''");
+    const escaped = searchText.trim().toLowerCase().replace(/'/g, "''");
     if (!escaped) return [];
-    const filter = encodeURIComponent(`substringof('${escaped}', Title)`);
+    const filter = encodeURIComponent(`substringof('${escaped}', tolower(Title))`);
     const url = `${API_BASE}/${tableId}/${dimensionKey}?$format=json&$filter=${filter}&$top=100`;
     const res = await firstValueFrom(this.http.get<ODataResponse<CbsDimensionItem>>(url));
     return res.value || [];
@@ -502,6 +524,14 @@ export class CbsApiService {
   }
 
   private async fetchAllPages<T>(initialUrl: string, maxPages: number): Promise<T[]> {
+    const { items } = await this.fetchPagesWithMeta<T>(initialUrl, maxPages);
+    return items;
+  }
+
+  private async fetchPagesWithMeta<T>(
+    initialUrl: string,
+    maxPages: number
+  ): Promise<{ items: T[]; truncated: boolean }> {
     const results: T[] = [];
     let nextUrl: string | undefined = initialUrl;
     let page = 0;
@@ -515,6 +545,6 @@ export class CbsApiService {
       page++;
     }
 
-    return results;
+    return { items: results, truncated: Boolean(nextUrl) };
   }
 }
