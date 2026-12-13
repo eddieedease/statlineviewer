@@ -27,6 +27,36 @@ interface ODataResponse<T> {
 const CATALOG_BASE = 'https://opendata.cbs.nl/ODataCatalog';
 const API_BASE = 'https://opendata.cbs.nl/ODataApi/odata';
 
+// Everyday Dutch & English terms mapped to official CBS statistical terminology
+const SEARCH_PHRASE_SYNONYMS: Record<string, string[]> = {
+  'house prices': ['house price', 'existing own homes', 'existing dwellings', 'sold dwellings', 'owner-occupied', 'purchase price'],
+  'home prices': ['house price', 'existing own homes', 'existing dwellings', 'sold dwellings', 'owner-occupied'],
+  'housing prices': ['house price', 'existing own homes', 'existing dwellings', 'purchase price'],
+  'solar energy': ['solar', 'renewable electricity', 'renewable energy'],
+  'zonne energie': ['zonnestroom', 'zonnepanelen', 'zonne-energie', 'hernieuwbare energie', 'hernieuwbare elektriciteit'],
+  'elektrische auto': ['elektrisch', 'personenauto', 'motorvoertuig']
+};
+
+const SEARCH_TERM_SYNONYMS: Record<string, string[]> = {
+  huizenprijzen: ['huizenprij', 'koopwoning', 'verkoopprij', 'woningprijs', 'woningprijzen', 'woningwaarde'],
+  huizenprijs: ['huizenprij', 'koopwoning', 'verkoopprij', 'woningprijs', 'woningwaarde'],
+  woningprijzen: ['woningprij', 'koopwoning', 'verkoopprij', 'woningwaarde'],
+  woningprijs: ['woningprij', 'koopwoning', 'verkoopprij', 'woningwaarde'],
+  inflatie: ['inflatie', 'consumentenprij', 'cpi', 'hicp'],
+  'zonne-energie': ['zonne-energie', 'zonnestroom', 'zonnepanelen', 'hernieuwbare energie', 'hernieuwbare elektriciteit'],
+  zonneenergie: ['zonnestroom', 'zonnepanelen', 'hernieuwbare energie', 'hernieuwbare elektriciteit'],
+  zonnepanelen: ['zonnepanelen', 'zonnestroom', 'hernieuwbare elektriciteit'],
+  salaris: ['salaris', 'cao-lonen', 'beloning', 'loon', 'inkomen'],
+  salarissen: ['salaris', 'cao-lonen', 'beloning', 'lonen', 'inkomen'],
+  huurprijzen: ['huurverhoging', 'huurwoning', 'huurprijs', 'huren'],
+  co2: ['co2', 'broeikasgas', 'emissie', 'uitstoot'],
+  klimaat: ['klimaat', 'broeikasgas', 'emissie', 'co2', 'hernieuwbare energie'],
+  inflation: ['inflation', 'consumer price', 'cpi', 'hicp'],
+  solar: ['solar', 'renewable electricity', 'renewable energy'],
+  salary: ['salary', 'wage', 'earnings', 'income'],
+  wages: ['wage', 'earnings', 'compensation', 'income']
+};
+
 export const QUICK_START_PRESETS: QuickStartPreset[] = [
   {
     id: 'population',
@@ -146,13 +176,25 @@ export class CbsApiService {
 
   async searchCatalogTables(lang: AppLanguage, query: string): Promise<CbsTableSummary[]> {
     const allTables = await this.getCatalogTables(lang);
-    const terms = query
-      .toLowerCase()
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
+    const normalized = query.toLowerCase().trim();
+    if (!normalized) return [];
 
-    if (terms.length === 0) return [];
+    const rawTerms = normalized.split(/\s+/).filter(Boolean);
+    const phraseSyns = SEARCH_PHRASE_SYNONYMS[normalized];
+    const termGroups: { raw: string; variants: string[] }[] = phraseSyns
+      ? [{ raw: normalized, variants: [normalized, ...phraseSyns] }]
+      : rawTerms.map((term) => ({
+          raw: term,
+          variants: SEARCH_TERM_SYNONYMS[term]
+            ? [term, ...SEARCH_TERM_SYNONYMS[term]]
+            : [term]
+        }));
+
+    const wantsCaribbean =
+      normalized.includes('carib') ||
+      normalized.includes('bonaire') ||
+      normalized.includes('saba') ||
+      normalized.includes('eustatius');
 
     return allTables
       .map((table) => {
@@ -160,22 +202,26 @@ export class CbsApiService {
         const shortTitle = (table.ShortTitle || '').toLowerCase();
         const summary = (table.Summary || '').toLowerCase();
         const id = (table.Identifier || '').toLowerCase();
+        const combined = `${title} ${shortTitle} ${summary} ${id}`;
 
-        const matchesAll = terms.every(
-          (term) =>
-            title.includes(term) ||
-            shortTitle.includes(term) ||
-            summary.includes(term) ||
-            id.includes(term)
+        const matchesAll = termGroups.every((group) =>
+          group.variants.some((v) => combined.includes(v))
         );
         if (!matchesAll) return null;
 
-        // Simple relevance scoring: exact ID > title match > active > summary match
+        // Relevance scoring: exact ID > title match > shortTitle match > active > national before Caribbean
         let score = 0;
-        if (id === terms[0]) score += 100;
-        if (terms.every((t) => title.includes(t))) score += 40;
+        if (id === rawTerms[0]) score += 100;
+        if (termGroups.every((g) => g.variants.some((v) => title.includes(v)))) score += 40;
+        if (rawTerms.every((t) => title.includes(t))) score += 12;
+        if (termGroups.every((g) => g.variants.some((v) => shortTitle.includes(v)))) score += 15;
         if (this.isTableActive(table)) score += 20;
-        score += Math.min(10, terms.filter((t) => shortTitle.includes(t)).length * 5);
+        if (
+          !wantsCaribbean &&
+          (title.includes('caribisch') || title.includes('caribbean'))
+        ) {
+          score -= 10;
+        }
         return { table, score };
       })
       .filter((x): x is { table: CbsTableSummary; score: number } => x !== null)
