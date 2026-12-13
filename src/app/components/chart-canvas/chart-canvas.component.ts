@@ -6,10 +6,23 @@ import {
   OnDestroy,
   SimpleChanges,
   ViewChild,
-  input
+  input,
+  output
 } from '@angular/core';
 import * as echarts from 'echarts';
-import { ChartRenderModel } from '../../models/cbs.models';
+import { ChartRenderModel, MapPointData } from '../../models/cbs.models';
+import { NL_PROVINCES_GEOJSON } from '../../data/nl-provinces.geo';
+import { cleanRegionTitle } from '../../utils/nl-geo.utils';
+
+let nlMapRegistered = false;
+function ensureNlMapRegistered(): void {
+  if (nlMapRegistered) return;
+  echarts.registerMap(
+    'netherlands',
+    NL_PROVINCES_GEOJSON as unknown as Parameters<typeof echarts.registerMap>[1]
+  );
+  nlMapRegistered = true;
+}
 
 const EDITORIAL_PALETTE = [
   '#0052A5', // CBS Cobalt
@@ -29,22 +42,53 @@ const EDITORIAL_PALETTE = [
   standalone: true,
   template: `
     <div class="w-full relative">
-      <div #chartHost class="w-full h-[380px] sm:h-[460px]"></div>
+      <div
+        #chartHost
+        class="w-full transition-[height] duration-200"
+        [class]="model().chartType === 'map' ? 'h-[460px] sm:h-[540px]' : 'h-[380px] sm:h-[460px]'"
+      ></div>
     </div>
   `
 })
 export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy {
   readonly model = input.required<ChartRenderModel>();
+  readonly mapPointClick = output<MapPointData>();
 
   @ViewChild('chartHost', { static: true }) chartHost!: ElementRef<HTMLDivElement>;
 
   private chartInstance: echarts.ECharts | null = null;
   private resizeObserver: ResizeObserver | null = null;
+  private lastChartType: string | null = null;
 
   ngAfterViewInit(): void {
+    ensureNlMapRegistered();
     this.chartInstance = echarts.init(this.chartHost.nativeElement, undefined, {
       renderer: 'canvas'
     });
+
+    this.chartInstance.on('click', (params: unknown) => {
+      const p = params as {
+        componentType?: string;
+        name?: string;
+        data?: { point?: MapPointData };
+      };
+      if (p.data?.point) {
+        this.mapPointClick.emit(p.data.point);
+        return;
+      }
+      // Also allow clicking a province polygon directly if a matching point exists
+      const mapData = this.model().map;
+      if (this.model().chartType === 'map' && mapData && p.componentType === 'geo' && p.name) {
+        const clickedName = p.name.trim().toLowerCase();
+        const match = mapData.points.find(
+          (pt) => cleanRegionTitle(pt.name).toLowerCase() === clickedName
+        );
+        if (match) {
+          this.mapPointClick.emit(match);
+        }
+      }
+    });
+
     this.renderChart();
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -67,13 +111,19 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     this.chartInstance = null;
   }
 
+  resetMapZoom(): void {
+    if (!this.chartInstance || this.model().chartType !== 'map') return;
+    this.renderChart(true);
+  }
+
   /**
    * Generates a publication-grade 2x PNG with title, subtitle, and CBS source attribution.
    */
   exportPngDataUrl(): string | null {
+    ensureNlMapRegistered();
     const data = this.model();
     const width = Math.max(this.chartHost.nativeElement.clientWidth || 1000, 960);
-    const height = 580;
+    const height = data.chartType === 'map' ? 680 : 580;
 
     const tempDiv = document.createElement('div');
     tempDiv.style.width = `${width}px`;
@@ -102,9 +152,10 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
    * Generates a crisp vector SVG string with title and CBS attribution.
    */
   exportSvgMarkup(): string | null {
+    ensureNlMapRegistered();
     const data = this.model();
     const width = Math.max(this.chartHost.nativeElement.clientWidth || 1000, 960);
-    const height = 580;
+    const height = data.chartType === 'map' ? 680 : 580;
 
     const tempDiv = document.createElement('div');
     tempDiv.style.width = `${width}px`;
@@ -126,9 +177,20 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
     }
   }
 
-  private renderChart(): void {
+  private renderChart(resetGeo = false): void {
     if (!this.chartInstance) return;
-    const option = this.buildOption(this.model(), false);
+    const data = this.model();
+    const option = this.buildOption(data, false);
+
+    // Preserve user pan/zoom when clicking dots or scrubbing periods on the map
+    if (!resetGeo && this.lastChartType === 'map' && data.chartType === 'map' && option.geo && !Array.isArray(option.geo)) {
+      const prev = this.chartInstance.getOption() as { geo?: { center?: number[]; zoom?: number }[] };
+      const prevGeo = prev?.geo?.[0];
+      if (prevGeo?.center) option.geo.center = prevGeo.center;
+      if (prevGeo?.zoom) option.geo.zoom = prevGeo.zoom;
+    }
+
+    this.lastChartType = data.chartType;
     this.chartInstance.setOption(option, true);
   }
 
@@ -186,6 +248,269 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
           }
         ]
       : undefined;
+
+    // Netherlands Interactive Dot Map Mode
+    if (data.chartType === 'map' && data.map) {
+      const mapData = data.map;
+      const points = mapData.points;
+      const minVal = mapData.minValue;
+      const maxVal = mapData.maxValue;
+      const span = maxVal - minVal;
+      const isDense = mapData.level === 'municipalities' || points.length > 50;
+      const isMedium = mapData.level === 'corop' || points.length > 16;
+
+      const calcSize = (val: number): number => {
+        const t = span > 0 ? Math.max(0, Math.min(1, (val - minVal) / span)) : 0.5;
+        if (isDense) return 6 + t * 12;
+        if (isMedium) return 10 + t * 15;
+        return 15 + t * 20;
+      };
+
+      const provinceLabelPos: Record<string, 'left' | 'right' | 'top' | 'bottom'> = {
+        PV27: 'left',   // Noord-Holland
+        PV28: 'left',   // Zuid-Holland
+        PV29: 'bottom', // Zeeland
+        PV26: 'bottom', // Utrecht
+        PV24: 'top',    // Flevoland
+        PV21: 'top',    // Fryslân
+        LD03: 'left'    // West-Nederland
+      };
+
+      const scatterData = points.map((pt) => ({
+        name: pt.name,
+        value: [pt.coords[0], pt.coords[1], pt.value],
+        point: pt,
+        label: provinceLabelPos[pt.code] ? { position: provinceLabelPos[pt.code] } : undefined
+      }));
+
+      const selectedPt = mapData.selectedKey
+        ? points.find((pt) => pt.key === mapData.selectedKey)
+        : undefined;
+
+      const comparedSet = new Set(mapData.comparedKeys);
+      const comparedPts = points.filter(
+        (pt) => comparedSet.has(pt.key) && pt.key !== mapData.selectedKey
+      );
+
+      const showStaticLabels = !isMedium && points.length <= 16;
+      const clickHint =
+        data.locale === 'nl' ? 'Klik op stip voor details & trend' : 'Click dot for details & trend';
+
+      const series: echarts.SeriesOption[] = [
+        {
+          name: mapData.topicTitle,
+          type: 'scatter',
+          coordinateSystem: 'geo',
+          cursor: 'pointer',
+          symbolSize: (val: unknown) => {
+            const arr = val as number[];
+            return calcSize(arr[2] ?? minVal);
+          },
+          itemStyle: {
+            borderColor: '#FFFFFF',
+            borderWidth: isDense ? 1.1 : 2,
+            shadowBlur: isDense ? 4 : 8,
+            shadowColor: 'rgba(20, 25, 35, 0.22)'
+          },
+          label: {
+            show: showStaticLabels,
+            position: 'right',
+            distance: 6,
+            formatter: (params: unknown) => {
+              const p = params as { name: string };
+              return cleanRegionTitle(p.name);
+            },
+            color: '#1E2532',
+            fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
+            fontSize: 11,
+            fontWeight: 600,
+            textBorderColor: '#FFFFFF',
+            textBorderWidth: 2.5
+          },
+          labelLayout: { hideOverlap: true },
+          emphasis: {
+            scale: 1.32,
+            itemStyle: {
+              borderColor: '#141923',
+              borderWidth: 2.2,
+              shadowBlur: 12,
+              shadowColor: 'rgba(0, 82, 165, 0.35)'
+            },
+            label: {
+              show: true,
+              position: 'top',
+              distance: 8,
+              formatter: (params: unknown) => {
+                const p = params as { name: string };
+                return cleanRegionTitle(p.name);
+              },
+              color: '#141923',
+              backgroundColor: 'rgba(255,255,255,0.92)',
+              borderColor: '#DDD7C7',
+              borderWidth: 1,
+              borderRadius: 6,
+              padding: [3, 7],
+              fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
+              fontSize: 11,
+              fontWeight: 600
+            }
+          },
+          data: scatterData
+        }
+      ];
+
+      // Compared regions ring indicator (Polder Teal)
+      if (comparedPts.length > 0) {
+        series.push({
+          name: data.locale === 'nl' ? 'In vergelijking' : 'Comparing',
+          type: 'scatter',
+          coordinateSystem: 'geo',
+          cursor: 'pointer',
+          zlevel: 2,
+          symbolSize: (val: unknown) => {
+            const arr = val as number[];
+            return calcSize(arr[2] ?? minVal) + 8;
+          },
+          itemStyle: {
+            color: 'rgba(13, 122, 111, 0.16)',
+            borderColor: '#0D7A6F',
+            borderWidth: 2.4
+          },
+          silent: false,
+          data: comparedPts.map((pt) => ({
+            name: pt.name,
+            value: [pt.coords[0], pt.coords[1], pt.value],
+            point: pt
+          }))
+        });
+      }
+
+      // Active clicked/inspected dot pulsing highlight
+      if (selectedPt) {
+        series.push({
+          name: data.locale === 'nl' ? 'Geselecteerde regio' : 'Selected region',
+          type: 'effectScatter',
+          coordinateSystem: 'geo',
+          cursor: 'pointer',
+          zlevel: 3,
+          showEffectOn: 'render',
+          rippleEffect: {
+            brushType: 'stroke',
+            scale: 2.3,
+            period: 3.6
+          },
+          symbolSize: Math.max(14, calcSize(selectedPt.value) + 3),
+          itemStyle: {
+            color: '#D95D24',
+            borderColor: '#141923',
+            borderWidth: 2.4,
+            shadowBlur: 12,
+            shadowColor: 'rgba(217, 93, 36, 0.45)'
+          },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 9,
+            formatter: () => cleanRegionTitle(selectedPt.name),
+            color: '#FCFBF8',
+            backgroundColor: '#141923',
+            borderRadius: 6,
+            padding: [4, 8],
+            fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
+            fontSize: 11,
+            fontWeight: 600
+          },
+          data: [
+            {
+              name: selectedPt.name,
+              value: [selectedPt.coords[0], selectedPt.coords[1], selectedPt.value],
+              point: selectedPt
+            }
+          ] as unknown as echarts.EffectScatterSeriesOption['data']
+        });
+      }
+
+      return {
+        animation: !forExport,
+        animationDuration: 380,
+        backgroundColor: forExport ? '#FFFFFF' : 'transparent',
+        title: exportTitleBlock,
+        graphic: exportFooterGraphic,
+        tooltip: {
+          trigger: 'item',
+          backgroundColor: '#141923',
+          borderColor: '#141923',
+          padding: [10, 14],
+          textStyle: {
+            color: '#FCFBF8',
+            fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
+            fontSize: 12
+          },
+          formatter: (params: unknown) => {
+            const p = params as { data?: { point?: MapPointData }; name?: string };
+            const pt = p.data?.point;
+            if (!pt) {
+              return `<div style="font-weight:600">${p.name || ''}</div>`;
+            }
+            const unitSuffix = pt.unit || data.primaryUnit ? ` ${pt.unit || data.primaryUnit}` : '';
+            const rankText = `#${pt.rank} / ${pt.totalRanked}`;
+            return `<div style="font-weight:600;margin-bottom:4px;display:flex;align-items:center;justify-content:space-between;gap:14px">
+                <span>${cleanRegionTitle(pt.name)}</span>
+                <span style="font-size:11px;opacity:0.7;font-weight:500">${rankText}</span>
+              </div>
+              <div style="font-size:14px;font-weight:700;font-variant-numeric:tabular-nums">
+                ${formatVal(pt.value, pt.decimals ?? data.decimals)}<span style="font-weight:400;opacity:0.85">${unitSuffix}</span>
+              </div>
+              <div style="font-size:10px;opacity:0.65;margin-top:5px">${mapData.periodLabel ? mapData.periodLabel + ' • ' : ''}${clickHint}</div>`;
+          }
+        },
+        geo: {
+          map: 'netherlands',
+          roam: !forExport,
+          aspectScale: 0.62,
+          scaleLimit: { min: 0.85, max: 7 },
+          layoutCenter: forExport ? ['52%', '54%'] : ['51%', '50%'],
+          layoutSize: forExport ? '76%' : '92%',
+          itemStyle: {
+            areaColor: '#F3EFE4',
+            borderColor: '#CFC6B2',
+            borderWidth: 1.15
+          },
+          emphasis: {
+            label: { show: false },
+            itemStyle: {
+              areaColor: '#E9F1FA',
+              borderColor: '#7EAAD8',
+              borderWidth: 1.3
+            }
+          },
+          select: { disabled: true }
+        },
+        visualMap: {
+          type: 'continuous',
+          seriesIndex: [0],
+          dimension: 2,
+          min: minVal,
+          max: maxVal === minVal ? minVal + 1 : maxVal,
+          left: forExport ? 24 : 12,
+          bottom: forExport ? 42 : 12,
+          orient: 'vertical',
+          itemWidth: 12,
+          itemHeight: 108,
+          calculable: false,
+          inRange: {
+            color: ['#7DB4E8', '#1C6BB5', '#0052A5', '#D95D24', '#A63A14']
+          },
+          text: [formatCompact(maxVal), formatCompact(minVal)],
+          textStyle: {
+            color: '#596375',
+            fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
+            fontSize: 11
+          }
+        },
+        series
+      };
+    }
 
     // Donut Mode
     if (data.chartType === 'donut') {

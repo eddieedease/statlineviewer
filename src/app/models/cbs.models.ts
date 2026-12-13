@@ -123,7 +123,38 @@ export interface DatasetMetadata {
   dimensions: CbsDimensionMeta[];
 }
 
-export type ChartKind = 'line' | 'bar' | 'area' | 'stackedBar' | 'donut';
+export type ChartKind = 'line' | 'bar' | 'area' | 'stackedBar' | 'donut' | 'map';
+
+export type MapRegionLevel = 'provinces' | 'corop' | 'municipalities' | 'landsdelen' | 'custom';
+
+export interface MapPointData {
+  key: string;
+  code: string;
+  name: string;
+  coords: [number, number];
+  value: number;
+  unit?: string;
+  decimals?: number;
+  rank: number;
+  totalRanked: number;
+  percentVsAvg: number | null;
+  isCompared?: boolean;
+}
+
+export interface MapRenderModel {
+  geoDimensionKey: string;
+  geoDimensionTitle: string;
+  topicKey: string;
+  topicTitle: string;
+  periodLabel: string;
+  points: MapPointData[];
+  selectedKey: string | null;
+  comparedKeys: string[];
+  level: MapRegionLevel;
+  averageValue: number | null;
+  minValue: number;
+  maxValue: number;
+}
 
 export interface QuerySelection {
   selectedTopicKeys: string[];
@@ -163,4 +194,5 @@ export interface ChartRenderModel {
   primaryUnit: string;
   decimals: number;
   locale: AppLanguage;
+  map?: MapRenderModel;
 }

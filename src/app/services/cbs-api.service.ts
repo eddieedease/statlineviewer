@@ -337,9 +337,20 @@ export class CbsApiService {
     for (const dim of metadata.dimensions) {
       const keys = selection.dimensionFilters[dim.property.Key] || [];
       if (keys.length === 0) continue;
-      // If user selected every single item of a non-truncated small dimension, skip filter clause to keep URL shorter
+      // If user selected every single item of a non-truncated large dimension, skip filter clause to keep URL shorter
       if (!dim.truncated && keys.length === dim.items.length && dim.items.length > 40) {
         continue;
+      }
+      // Compact OData prefix filter for large CBS geo levels (e.g. all GM municipalities or CR COROP regions)
+      if (dim.isGeo && keys.length > 25) {
+        const prefixes = new Set(keys.map((k) => k.trim().slice(0, 2).toUpperCase()));
+        if (prefixes.size === 1) {
+          const prefix = Array.from(prefixes)[0];
+          if (prefix === 'GM' || prefix === 'CR' || prefix === 'PV' || prefix === 'LD') {
+            filterClauses.push(`startswith(${dim.property.Key},'${prefix}')`);
+            continue;
+          }
+        }
       }
       const orClause = keys
         .map((k) => `${dim.property.Key} eq '${k.replace(/'/g, "''")}'`)
