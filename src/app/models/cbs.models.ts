@@ -1,0 +1,166 @@
+export type AppLanguage = 'nl' | 'en';
+
+export interface CbsTheme {
+  ID: number;
+  ParentID: number | null;
+  Number: string;
+  Title: string;
+  Language: string;
+  Catalog: string;
+}
+
+export interface ThemeTreeNode {
+  theme: CbsTheme;
+  children: ThemeTreeNode[];
+  allDescendantIds: number[];
+}
+
+export interface CbsTableSummary {
+  ID: number;
+  Identifier: string;
+  Title: string;
+  ShortTitle: string;
+  ShortDescription: string;
+  Summary: string;
+  Period: string;
+  Frequency: string;
+  Updated: string;
+  Modified?: string;
+  OutputStatus: string;
+  Language: string;
+  Catalog: string;
+  RecordCount?: number;
+  ColumnCount?: number;
+  DefaultPresentation?: string;
+  DefaultSelection?: string;
+  ReasonDelivery?: string;
+}
+
+export interface CbsTableThemeLink {
+  ID: number;
+  TableID: number;
+  TableIdentifier: string;
+  ThemeID: number;
+  ThemeNumber: string;
+}
+
+export interface CbsTableInfo {
+  ID: number;
+  Title: string;
+  ShortTitle: string;
+  Identifier: string;
+  Summary: string;
+  Modified: string;
+  ReasonDelivery: string;
+  ExplanatoryText: string;
+  Language: string;
+  Catalog: string;
+  Frequency: string;
+  Period: string;
+  ShortDescription: string;
+  Description: string;
+  DefaultPresentation?: string;
+  DefaultSelection?: string;
+  GraphTypes?: string;
+  RecordCount?: number;
+  ColumnCount?: number;
+}
+
+export type DataPropertyType =
+  | 'Dimension'
+  | 'TimeDimension'
+  | 'GeoDimension'
+  | 'GeoDetail'
+  | 'Topic'
+  | 'TopicGroup';
+
+export interface CbsDataProperty {
+  ID: number;
+  Position: number | null;
+  ParentID: number | null;
+  Type: DataPropertyType;
+  Key: string;
+  Title: string;
+  Description: string;
+  Datatype?: string;
+  Unit?: string;
+  Decimals?: number;
+  Default?: string;
+  ReleasePolicy?: boolean;
+  MapYear?: number;
+}
+
+export interface CbsDimensionItem {
+  Key: string;
+  Title: string;
+  Description?: string;
+  CategoryGroupID?: number | null;
+  Status?: string;
+}
+
+export interface CbsDimensionMeta {
+  property: CbsDataProperty;
+  items: CbsDimensionItem[];
+  isTime: boolean;
+  isGeo: boolean;
+  totalCount: number;
+  truncated: boolean;
+}
+
+export interface TopicGroupSection {
+  id: number | null;
+  title: string;
+  description: string;
+  topics: CbsDataProperty[];
+}
+
+export interface DatasetMetadata {
+  tableInfo: CbsTableInfo;
+  properties: CbsDataProperty[];
+  topics: CbsDataProperty[];
+  numericTopics: CbsDataProperty[];
+  topicGroups: TopicGroupSection[];
+  dimensions: CbsDimensionMeta[];
+}
+
+export type ChartKind = 'line' | 'bar' | 'area' | 'stackedBar' | 'donut';
+
+export interface QuerySelection {
+  selectedTopicKeys: string[];
+  dimensionFilters: Record<string, string[]>;
+  xAxisDimensionKey: string;
+  seriesMode: 'topics' | string; // 'topics' or a dimension key
+  chartType: ChartKind;
+}
+
+export interface QuickStartPreset {
+  id: string;
+  tableIdNl: string;
+  tableIdEn: string;
+  tagNl: string;
+  tagEn: string;
+  titleNl: string;
+  titleEn: string;
+  questionNl: string;
+  questionEn: string;
+  accent: 'cobalt' | 'ochre' | 'polder';
+}
+
+export interface ChartSeriesData {
+  name: string;
+  unit?: string;
+  decimals?: number;
+  values: (number | null)[];
+}
+
+export interface ChartRenderModel {
+  title: string;
+  subtitle: string;
+  sourceLabel: string;
+  categories: string[];
+  series: ChartSeriesData[];
+  chartType: ChartKind;
+  primaryUnit: string;
+  decimals: number;
+  locale: AppLanguage;
+}
