@@ -53,6 +53,7 @@ const EDITORIAL_PALETTE = [
 export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy {
   readonly model = input.required<ChartRenderModel>();
   readonly mapPointClick = output<MapPointData>();
+  readonly categoryClick = output<string>();
 
   @ViewChild('chartHost', { static: true }) chartHost!: ElementRef<HTMLDivElement>;
 
@@ -74,6 +75,10 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       };
       if (p.data?.point) {
         this.mapPointClick.emit(p.data.point);
+        return;
+      }
+      if (this.model().chartType !== 'map' && p.componentType === 'series' && p.name) {
+        this.categoryClick.emit(p.name);
         return;
       }
       // Also allow clicking a province polygon directly if a matching point exists
@@ -679,7 +684,7 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
           }
         : undefined,
       grid: {
-        top: forExport ? (showLegend ? 112 : 84) : showLegend ? 44 : 24,
+        top: forExport ? (showLegend ? 112 : 84) : showLegend ? 58 : 36,
         left: forExport ? 32 : 12,
         right: forExport ? 32 : 18,
         bottom: forExport ? 56 : needsZoom ? 66 : 18,
@@ -702,7 +707,9 @@ export class ChartCanvasComponent implements AfterViewInit, OnChanges, OnDestroy
       yAxis: {
         type: 'value',
         name: data.primaryUnit || '',
+        minInterval: data.decimals === 0 ? 1 : undefined,
         nameTextStyle: {
+          align: 'left',
           color: '#7D8798',
           fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
           fontSize: 11,

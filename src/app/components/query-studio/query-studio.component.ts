@@ -969,14 +969,6 @@ interface MapRegionDetail {
 
                     <div class="mt-4 pt-3 border-t border-paper-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-400">
                       <span>{{ i18n.t('app.sourceCredit') }} — {{ meta.tableInfo.Identifier }}</span>
-                      <a
-                        [href]="statlineExternalUrl()"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="text-cobalt-600 hover:underline font-medium"
-                      >
-                        {{ i18n.t('studio.openInStatline') }} ↗
-                      </a>
                     </div>
                   } @else {
                     @if (selection().chartType === 'donut') {
@@ -987,14 +979,6 @@ interface MapRegionDetail {
                     <app-chart-canvas #chartCanvas [model]="chartModel()!" />
                     <div class="mt-4 pt-3 border-t border-paper-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-400">
                       <span>{{ i18n.t('app.sourceCredit') }} — {{ meta.tableInfo.Identifier }}</span>
-                      <a
-                        [href]="statlineExternalUrl()"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="text-cobalt-600 hover:underline font-medium"
-                      >
-                        {{ i18n.t('studio.openInStatline') }} ↗
-                      </a>
                     </div>
                   }
                 } @else if (activeTab() === 'table') {
@@ -1129,17 +1113,6 @@ interface MapRegionDetail {
                       </div>
                     }
 
-                    <div class="pt-3 border-t border-paper-200">
-                      <a
-                        [href]="statlineExternalUrl()"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cobalt-50 hover:bg-cobalt-100 text-cobalt-700 text-xs font-semibold transition-colors"
-                      >
-                        <span>{{ i18n.t('studio.openInStatline') }}</span>
-                        <span>↗</span>
-                      </a>
-                    </div>
                   </div>
                 }
               </div>
@@ -1850,13 +1823,6 @@ export class QueryStudioComponent implements OnInit {
     });
   });
 
-  readonly statlineExternalUrl = computed(() => {
-    const meta = this.metadata();
-    const id = meta?.tableInfo.Identifier || this.tableId();
-    const lang = meta?.tableInfo.Language || this.i18n.lang();
-    return `https://opendata.cbs.nl/#/CBS/${lang}/dataset/${id}/table`;
-  });
-
   ngOnInit(): void {
     this.route.paramMap.subscribe((params) => {
       const id = params.get('tableId');
@@ -1898,13 +1864,18 @@ export class QueryStudioComponent implements OnInit {
         const levels = this.availableRegionLevels();
         const requestedLevel = this.route.snapshot.queryParamMap.get('mapLevel');
         const matchedLevel = levels.find((l) => l.level === requestedLevel);
-        const selGeo = geoDim ? hydrated.dimensionFilters[geoDim.property.Key] || [] : [];
+        // Without regions in the link, the preselected ones are arbitrary: show a full level instead
+        const linkHasRegions = !!geoDim && this.route.snapshot.queryParamMap.has(`f_${geoDim.property.Key}`);
+        const selGeo = geoDim && linkHasRegions ? hydrated.dimensionFilters[geoDim.property.Key] || [] : [];
         const nonNationalCount = selGeo.filter((k) => !isNationalTotalCode(k)).length;
         if (matchedLevel && nonNationalCount < 2) {
           this.applyMapRegionLevel(matchedLevel, true);
           return;
         } else if (levels.length > 0 && nonNationalCount < 2) {
           this.applyMapRegionLevel(levels[0], true);
+          return;
+        } else if (geoDim && nonNationalCount < 2) {
+          this.setChartType('map'); // selects regions that are only recognised by name
           return;
         }
       }
@@ -2519,6 +2490,9 @@ export class QueryStudioComponent implements OnInit {
       if (chartParam !== 'map' || findMappableGeoDimension(meta)) {
         next.chartType = chartParam;
       }
+    } else if (findMappableGeoDimension(meta)) {
+      // Datasets with Dutch regions open on the map, unless the link asks for another chart
+      next.chartType = 'map';
     }
 
     const topicsParam = qp.get('topics');

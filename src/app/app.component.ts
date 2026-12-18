@@ -23,14 +23,6 @@ import { I18nService } from './services/i18n.service';
             <span>{{ i18n.t('app.sourceCredit') }}</span>
           </div>
           <div class="flex items-center gap-4">
-            <a
-              href="https://opendata.cbs.nl/#/CBS/nl/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="hover:text-cobalt-600 transition-colors"
-            >
-              opendata.cbs.nl ↗
-            </a>
             <span class="font-mono text-[11px] text-ink-400">OData v3 API</span>
           </div>
         </div>

@@ -3,6 +3,8 @@
 A clear, guided web application for exploring **CBS (Centraal Bureau voor de Statistiek)** public Open Data from [StatLine](https://opendata.cbs.nl/#/CBS/nl/) without needing statistical jargon or raw OData queries.
 
 ## Features
+- **Search by kind**: choose above the search bar between data and themes, news, definitions and the release calendar.
+- **News inside the viewer**: CBS articles with redrawn charts, and a timeline (from 2020) showing when a subject was in the news.
 - **Guided 4-step workflow**: Browse CBS *thema's* (and nested sub-themes) → pick a dataset → configure indicators & dimensions with plain-language controls → explore interactive charts and tables.
 - **Bilingual (NL / EN)**: Defaults to Dutch (`nl`) with instant switching to English (`en`), loading the matching CBS catalog.
 - **Smart defaults & auto-charting**: Every dataset automatically selects sensible indicators, recent yearly periods, and total breakdowns so a meaningful chart appears immediately.

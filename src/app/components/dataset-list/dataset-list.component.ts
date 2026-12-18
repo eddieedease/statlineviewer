@@ -5,6 +5,7 @@ import { CbsApiService } from '../../services/cbs-api.service';
 import { I18nService } from '../../services/i18n.service';
 import { NavigationStateService } from '../../services/navigation-state.service';
 import { CbsTableSummary, ThemeTreeNode } from '../../models/cbs.models';
+import { SearchHeroComponent } from '../search-hero/search-hero.component';
 import {
   IconComponent,
   IconName,
@@ -15,9 +16,15 @@ import {
 @Component({
   selector: 'app-dataset-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, IconComponent],
+  imports: [FormsModule, RouterLink, IconComponent, SearchHeroComponent],
   template: `
     <main class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-7 animate-rise">
+      @if (isSearchMode()) {
+        <div class="mb-7 max-w-5xl">
+          <app-search-hero [query]="searchQuery()" />
+        </div>
+      }
+
       <!-- Top Breadcrumb & Context Header -->
       <div class="mb-6">
         <a

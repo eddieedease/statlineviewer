@@ -37,7 +37,7 @@ const SEARCH_PHRASE_SYNONYMS: Record<string, string[]> = {
   'elektrische auto': ['elektrisch', 'personenauto', 'motorvoertuig']
 };
 
-const SEARCH_TERM_SYNONYMS: Record<string, string[]> = {
+export const SEARCH_TERM_SYNONYMS: Record<string, string[]> = {
   huizenprijzen: ['huizenprij', 'koopwoning', 'verkoopprij', 'woningprijs', 'woningprijzen', 'woningwaarde'],
   huizenprijs: ['huizenprij', 'koopwoning', 'verkoopprij', 'woningprijs', 'woningwaarde'],
   woningprijzen: ['woningprij', 'koopwoning', 'verkoopprij', 'woningwaarde'],
@@ -279,10 +279,20 @@ export class CbsApiService {
           try {
             if (isGeoDetail) {
               const url = `${API_BASE}/${tableId}/${prop.Key}?$format=json&$top=1001`;
-              const res = await firstValueFrom(this.http.get<ODataResponse<CbsDimensionItem>>(url));
+              // Neighbourhood lists hold 17,000+ areas, ordered per municipality. Fetch all
+              // municipalities separately, or the map would only show the first few.
+              const municipalitiesUrl =
+                `${API_BASE}/${tableId}/${prop.Key}?$format=json&$filter=` +
+                encodeURIComponent(`startswith(Key,'GM')`);
+              const [res, municipalities] = await Promise.all([
+                firstValueFrom(this.http.get<ODataResponse<CbsDimensionItem>>(url)),
+                this.fetchAllPages<CbsDimensionItem>(municipalitiesUrl, 1).catch(() => [])
+              ]);
               const raw = res.value || [];
               const truncated = raw.length > 1000 || Boolean(res['odata.nextLink']);
-              const items = truncated ? raw.slice(0, 1000) : raw;
+              const firstItems = truncated ? raw.slice(0, 1000) : raw;
+              const known = new Set(firstItems.map((i) => i.Key));
+              const items = [...firstItems, ...municipalities.filter((m) => !known.has(m.Key))];
               return {
                 property: prop,
                 items,

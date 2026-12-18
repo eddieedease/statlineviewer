@@ -179,6 +179,60 @@ export interface QuickStartPreset {
   hasMap?: boolean;
 }
 
+export interface CbsNewsItem {
+  UniqueId: string;
+  Title: string;
+  ReleaseTime: string;
+  MetaDescription: string | null;
+  Themes: string[] | null;
+  TaxonomyTags: string[] | null;
+}
+
+export interface CbsArticle extends CbsNewsItem {
+  LeadText: string | null;
+  Body: string | null;
+  Footnote: string | null;
+  Url: string;
+  Language: string;
+}
+
+export interface CbsDefinitionSummary {
+  UniqueId: string;
+  Title: string;
+  Themes: string[] | null;
+}
+
+export interface CbsDefinition extends CbsDefinitionSummary {
+  LeadText: string | null;
+  Description: string | null;
+  Body: string | null;
+}
+
+export interface CbsCalendarItem {
+  UniqueId: string;
+  Title: string;
+  PlannedPublicationTime: string;
+  ReportingPeriod: string | null;
+  Themes: string[] | null;
+}
+
+/** What the visitor is searching for; picked next to the search bar. */
+export type SearchKind = 'data' | 'news' | 'definitions' | 'calendar';
+
+/** A chart or table from a CBS article, rebuilt from the data table in the article. */
+export interface ArticleFigure {
+  title: string;
+  headers: string[];
+  labelColumns: number;
+  rows: (string | number | null)[][];
+  note: string;
+  model: ChartRenderModel | null;
+}
+
+export type ArticleBlock =
+  | { kind: 'html'; html: string }
+  | { kind: 'figure'; figure: ArticleFigure };
+
 export interface ChartSeriesData {
   name: string;
   unit?: string;

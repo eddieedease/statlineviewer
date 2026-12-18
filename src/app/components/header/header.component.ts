@@ -40,6 +40,7 @@ import { AppLanguage } from '../../models/cbs.models';
           </a>
 
           <!-- 4-Step Editorial Journey Rail (Desktop) -->
+          @if (nav.section() === 'data' && nav.currentStep() > 1) {
           <nav aria-label="Stappen" class="hidden lg:flex items-center gap-1 bg-paper-100/90 border border-paper-300/80 rounded-full px-2 py-1">
             <button
               type="button"
@@ -128,6 +129,7 @@ import { AppLanguage } from '../../models/cbs.models';
               <span>{{ i18n.t('app.step4') }}</span>
             </div>
           </nav>
+          }
 
           <!-- Right Controls: Live CBS Status + NL/EN Switch -->
           <div class="flex items-center gap-2.5">
