@@ -48,6 +48,10 @@ import { ArticleFigureComponent } from './article-figure.component';
             }
           }
 
+          @if (!lead() && parsed().blocks.length === 0 && parsed().keyPoints.length === 0) {
+            <p class="mt-6 text-sm text-ink-500">{{ i18n.t('article.noText') }}</p>
+          }
+
           @if (footnote()) {
             <div class="article-text mt-5 text-sm" [innerHTML]="footnote()"></div>
           }

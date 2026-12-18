@@ -24,10 +24,11 @@ import { AppLanguage } from '../../models/cbs.models';
             routerLink="/"
             class="flex items-center gap-3 group focus:outline-none"
           >
-            <div class="w-9 h-9 rounded-lg bg-ink-900 flex items-end justify-center gap-[3px] p-2 shadow-sm group-hover:bg-cobalt-700 transition-colors">
-              <span class="w-[4px] h-2.5 rounded-[1px] bg-ochre-500"></span>
-              <span class="w-[4px] h-4 rounded-[1px] bg-cobalt-100"></span>
-              <span class="w-[4px] h-5 rounded-[1px] bg-polder-100"></span>
+            <div class="w-9 h-9 rounded-lg bg-ink-900 shadow-sm group-hover:bg-cobalt-700 transition-colors">
+              <svg viewBox="0 0 32 32" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+                <path d="m19.5 19.5 5 5" class="stroke-ochre-500" />
+                <circle cx="14" cy="14" r="6.5" class="stroke-white" />
+              </svg>
             </div>
             <div class="leading-tight">
               <div class="font-serif text-lg sm:text-xl font-semibold tracking-tight text-ink-900 flex items-center gap-1.5">

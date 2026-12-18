@@ -1,6 +1,6 @@
 import { Component, ViewChild, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { AppLanguage, CbsNewsItem, ChartRenderModel } from '../../models/cbs.models';
+import { AppLanguage, ArchiveItem, ArticleKind, CbsNewsItem, ChartRenderModel } from '../../models/cbs.models';
 import { CbsContentService } from '../../services/cbs-content.service';
 import { ExportService } from '../../services/export.service';
 import { I18nService } from '../../services/i18n.service';
@@ -33,6 +33,14 @@ const PAGE = 40;
           @if (!loading() && !failed()) {
             <p class="text-sm text-ink-500 mt-1">{{ summary() }}</p>
           }
+          @if (backgroundState() === 'loading') {
+            <p class="text-sm text-ink-500 mt-1 print:hidden" role="status">{{ i18n.t('news.loadingOlder') }}</p>
+          } @else if (backgroundState() === 'failed') {
+            <p class="text-sm text-ink-500 mt-1 print:hidden">
+              {{ i18n.t('news.olderError') }}
+              <button type="button" (click)="load(i18n.lang())" class="font-semibold text-cobalt-600 hover:text-cobalt-700">{{ i18n.t('home.retry') }}</button>
+            </p>
+          }
         </div>
         @if (visible().length > 0) {
           <app-export-bar [image]="true" (action)="export($event)" />
@@ -58,11 +66,23 @@ const PAGE = 40;
         <section class="bg-white border border-paper-300 rounded-2xl shadow-sheet p-4 sm:p-5 mb-7">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <h2 class="text-sm font-semibold text-ink-900">{{ chart().title }}</h2>
-            <label class="text-xs text-ink-500 flex items-center gap-2 print:hidden">
+            <div class="flex flex-wrap gap-x-4 gap-y-2 print:hidden">
+            <label class="text-xs text-ink-500 flex items-center gap-2">
+              {{ i18n.t('news.kind') }}
+              <select
+                (change)="setParam('soort', $any($event.target).value)"
+                class="bg-white border border-paper-300 rounded-lg px-2 py-1 text-sm text-ink-900"
+              >
+                <option value="" [selected]="!kindFilter()">{{ i18n.t('news.kind.all') }}</option>
+                <option value="nieuws" [selected]="kindFilter() === 'news'">{{ i18n.t('news.kind.news') }}</option>
+                <option value="achtergrond" [selected]="kindFilter() === 'background'">{{ i18n.t('news.kind.background') }}</option>
+              </select>
+            </label>
+            <label class="text-xs text-ink-500 flex items-center gap-2">
               {{ i18n.t('news.year') }}
               <select
                 [value]="jaar() ?? ''"
-                (change)="setYear($any($event.target).value)"
+                (change)="setParam('jaar', $any($event.target).value)"
                 class="bg-white border border-paper-300 rounded-lg px-2 py-1 text-sm text-ink-900"
               >
                 <option value="">{{ i18n.t('news.allYears') }}</option>
@@ -71,9 +91,12 @@ const PAGE = 40;
                 }
               </select>
             </label>
+            </div>
           </div>
           <app-chart-canvas [model]="chart()" (categoryClick)="onBarClick($event)" />
-          <p class="text-xs text-ink-500 mt-2">{{ i18n.t('news.archiveNote', { year: archiveStart() }) }}</p>
+          <p class="text-xs text-ink-500 mt-2">
+            {{ i18n.t('news.archiveNote', { news: startYear('news'), background: startYear('background') }) }}
+          </p>
         </section>
 
         @for (group of groups(); track group.month) {
@@ -90,9 +113,7 @@ const PAGE = 40;
                     <span class="w-14 shrink-0 text-xs text-ink-500 tabular-nums pt-0.5">{{ dayLabel(item) }}</span>
                     <span class="min-w-0">
                       <span class="block text-sm font-semibold text-ink-900 group-hover:text-cobalt-600">{{ item.Title }}</span>
-                      @if (item.Themes?.length) {
-                        <span class="block text-xs text-ink-500">{{ item.Themes!.join(', ') }}</span>
-                      }
+                      <span class="block text-xs text-ink-500">{{ itemDetails(item) }}</span>
                     </span>
                   </a>
                 </li>
@@ -123,19 +144,31 @@ export class NewsPageComponent {
   // Bound to the URL (?q=…&jaar=…), so a timeline can be shared
   readonly q = input<string>();
   readonly jaar = input<string>();
+  readonly soort = input<string>();
 
   @ViewChild(ChartCanvasComponent) private canvas?: ChartCanvasComponent;
 
   readonly PAGE = PAGE;
   readonly limit = signal(PAGE);
-  readonly archive = signal<CbsNewsItem[]>([]);
+  readonly archive = signal<ArchiveItem[]>([]);
+  readonly backgroundState = signal<'loading' | 'ready' | 'failed'>('loading');
   readonly loading = signal(true);
   readonly failed = signal(false);
 
+  readonly kindFilter = computed((): ArticleKind | null => {
+    const soort = this.soort();
+    return soort === 'nieuws' ? 'news' : soort === 'achtergrond' ? 'background' : null;
+  });
+
+  readonly inKind = computed(() => {
+    const kind = this.kindFilter();
+    return kind ? this.archive().filter((i) => i.kind === kind) : this.archive();
+  });
+
   readonly matches = computed(() => {
     const query = this.q()?.trim();
-    if (!query) return this.archive();
-    return this.archive().filter((item) =>
+    if (!query) return this.inKind();
+    return this.inKind().filter((item) =>
       matchesQuery(
         [item.Title, item.MetaDescription, ...(item.Themes ?? []), ...(item.TaxonomyTags ?? [])].join(' '),
         query
@@ -148,12 +181,10 @@ export class NewsPageComponent {
     return year ? this.matches().filter((i) => i.ReleaseTime.startsWith(year)) : this.matches();
   });
 
-  readonly archiveStart = computed(() => this.archive()[this.archive().length - 1]?.ReleaseTime.slice(0, 4) ?? '');
-
   readonly years = computed(() => [...new Set(this.matches().map((i) => i.ReleaseTime.slice(0, 4)))]);
 
   readonly groups = computed(() => {
-    const groups: { month: string; label: string; items: CbsNewsItem[] }[] = [];
+    const groups: { month: string; label: string; items: ArchiveItem[] }[] = [];
     for (const item of this.visible().slice(0, this.limit())) {
       const month = item.ReleaseTime.slice(0, 7);
       if (groups[groups.length - 1]?.month !== month) {
@@ -168,23 +199,28 @@ export class NewsPageComponent {
   readonly chart = computed((): ChartRenderModel => {
     const lang = this.i18n.lang();
     const year = this.jaar();
-    const archive = this.archive();
     const keys = year
       ? Array.from({ length: 12 }, (_, m) => `${year}-${String(m + 1).padStart(2, '0')}`)
-      : this.yearRange(archive);
-    const counts = new Map<string, number>(keys.map((k) => [k, 0]));
-    for (const item of this.visible()) {
-      const key = item.ReleaseTime.slice(0, year ? 7 : 4);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
+      : this.yearRange(this.inKind());
+    const count = (kind: ArticleKind): number[] => {
+      const counts = new Map<string, number>();
+      for (const item of this.visible()) {
+        if (item.kind !== kind) continue;
+        const key = item.ReleaseTime.slice(0, year ? 7 : 4);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return keys.map((k) => counts.get(k) ?? 0);
+    };
+    const filter = this.kindFilter();
+    const kinds: ArticleKind[] = filter ? [filter] : ['news', 'background'];
     const query = this.q()?.trim();
     return {
       title: this.i18n.t(year ? 'news.perMonth' : 'news.perYear', { year: year ?? '' }),
       subtitle: query ? `${this.i18n.t('news.about')} “${query}”` : '',
       sourceLabel: lang === 'nl' ? 'Bron: CBS' : 'Source: CBS',
       categories: year ? keys.map((k) => this.monthLabel(k, 'short')) : keys,
-      series: [{ name: this.i18n.t('news.count'), values: keys.map((k) => counts.get(k) ?? 0), decimals: 0 }],
-      chartType: 'bar',
+      series: kinds.map((k) => ({ name: this.i18n.t(`news.kind.${k}`), values: count(k), decimals: 0 })),
+      chartType: 'stackedBar',
       primaryUnit: '',
       decimals: 0,
       locale: lang
@@ -209,6 +245,7 @@ export class NewsPageComponent {
     effect(() => {
       this.q();
       this.jaar();
+      this.soort();
       this.limit.set(PAGE);
     });
   }
@@ -217,9 +254,10 @@ export class NewsPageComponent {
     this.loading.set(true);
     this.failed.set(false);
     try {
-      const archive = await this.content.getNewsArchive(lang);
+      const news = await this.content.getArchive(lang, 'news');
       if (lang !== this.i18n.lang()) return;
-      this.archive.set(archive);
+      this.archive.set(news);
+      void this.loadBackground(lang, news);
     } catch {
       if (lang !== this.i18n.lang()) return;
       this.failed.set(true);
@@ -227,12 +265,39 @@ export class NewsPageComponent {
     this.loading.set(false);
   }
 
-  setYear(year: string): void {
-    this.router.navigate([], { queryParams: { jaar: year || null }, queryParamsHandling: 'merge' });
+  /** Adds the much longer list of background articles once the news is on screen. */
+  private async loadBackground(lang: AppLanguage, news: ArchiveItem[]): Promise<void> {
+    this.backgroundState.set('loading');
+    try {
+      const background = await this.content.getArchive(lang, 'background');
+      if (lang !== this.i18n.lang()) return;
+      this.archive.set(
+        [...news, ...background].sort(
+          (a, b) => new Date(b.ReleaseTime).getTime() - new Date(a.ReleaseTime).getTime()
+        )
+      );
+      this.backgroundState.set('ready');
+    } catch {
+      if (lang === this.i18n.lang()) this.backgroundState.set('failed');
+    }
+  }
+
+  setParam(name: 'jaar' | 'soort', value: string): void {
+    this.router.navigate([], { queryParams: { [name]: value || null }, queryParamsHandling: 'merge' });
+  }
+
+  startYear(kind: ArticleKind): string {
+    const items = this.archive().filter((i) => i.kind === kind);
+    return items[items.length - 1]?.ReleaseTime.slice(0, 4) ?? '…';
+  }
+
+  itemDetails(item: ArchiveItem): string {
+    const label = item.kind === 'background' ? [this.i18n.t('news.kind.background')] : [];
+    return [...label, ...(item.Themes ?? [])].join(' · ');
   }
 
   onBarClick(category: string): void {
-    if (!this.jaar()) this.setYear(category);
+    if (!this.jaar()) this.setParam('jaar', category);
   }
 
   dayLabel(item: CbsNewsItem): string {
@@ -244,9 +309,10 @@ export class NewsPageComponent {
     const base = ['cbs', lang === 'nl' ? 'nieuws' : 'news', this.q(), this.jaar()].filter(Boolean).join('-');
     const sheet = {
       name: lang === 'nl' ? 'Nieuws' : 'News',
-      headers: lang === 'nl' ? ['Datum', 'Titel', 'Thema’s', 'Trefwoorden'] : ['Date', 'Title', 'Themes', 'Keywords'],
+      headers: lang === 'nl' ? ['Datum', 'Soort', 'Titel', 'Thema’s', 'Trefwoorden'] : ['Date', 'Kind', 'Title', 'Themes', 'Keywords'],
       rows: this.visible().map((i) => [
         i.ReleaseTime.slice(0, 10),
+        this.i18n.t(`news.kind.${i.kind}`),
         i.Title,
         (i.Themes ?? []).join(', '),
         (i.TaxonomyTags ?? []).join(', ')

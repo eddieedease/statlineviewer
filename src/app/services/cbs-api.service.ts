@@ -305,6 +305,8 @@ export class CbsApiService {
 
             const url = `${API_BASE}/${tableId}/${prop.Key}?$format=json`;
             const { items, truncated } = await this.fetchPagesWithMeta<CbsDimensionItem>(url, 5);
+            // Some tables list the newest period first; the viewer expects the newest one last
+            if (isTime && items.length > 1 && items[0].Key > items[items.length - 1].Key) items.reverse();
             return {
               property: prop,
               items,

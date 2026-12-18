@@ -3,6 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom, retry, timeout } from 'rxjs';
 import {
   AppLanguage,
+  ArchiveItem,
+  ArticleKind,
   CbsArticle,
   CbsCalendarItem,
   CbsDefinition,
@@ -11,17 +13,17 @@ import {
 } from '../models/cbs.models';
 
 const CONTENT_BASE = 'https://www.cbs.nl/odata/v1';
-const NEWS_ARTICLE_TYPE = 4;
+const ARTICLE_TYPES: Record<ArticleKind, number> = { news: 4, background: 2 };
 const DEFINITION_TYPE = 3;
 const PAGE_SIZE = 1000;
-const MIN_ITEMS_PER_YEAR = 50;
+const MIN_ITEMS_PER_YEAR = 30;
 // The CBS content API can take ~30s to wake up after being idle.
 const REQUEST_TIMEOUT_MS = 35_000;
 
 // Always $select lists: full articles are 250 KB+ each. The API answers HTTP 500 when Image,
 // LeadText or an event's Description is selected, and for contains()/$count, so text search
 // happens in the browser.
-const NEWS_FIELDS = 'UniqueId,Title,ReleaseTime,MetaDescription,Themes,TaxonomyTags';
+const ARTICLE_FIELDS = 'UniqueId,Title,ReleaseTime,Themes,TaxonomyTags';
 
 @Injectable({ providedIn: 'root' })
 export class CbsContentService {
@@ -30,20 +32,20 @@ export class CbsContentService {
 
   getLatestNews(lang: AppLanguage, count: number): Promise<CbsNewsItem[]> {
     return this.cached(`latest:${lang}:${count}`, () =>
-      this.list<CbsNewsItem>('Articles', this.newsQuery(lang, count, 0))
+      this.list<CbsNewsItem>('Articles', this.articleQuery(lang, 'news', count, 0))
     );
   }
 
   /**
-   * The complete news archive, newest first. CBS only offers a handful of items from the years
-   * before its archive really starts (2020 for Dutch). Those are dropped, because a timeline
-   * would otherwise suggest there was hardly any news.
+   * All articles of one kind, newest first. News only goes back to 2020 at CBS; background
+   * articles go back to 1998. The few stray items from before an archive really starts are
+   * dropped, because a timeline would otherwise suggest that hardly anything happened.
    */
-  getNewsArchive(lang: AppLanguage): Promise<CbsNewsItem[]> {
-    return this.cached(`archive:${lang}`, async () => {
+  getArchive(lang: AppLanguage, kind: ArticleKind): Promise<ArchiveItem[]> {
+    return this.cached(`archive:${lang}:${kind}`, async () => {
       const items = await this.allPages<CbsNewsItem>(
         'Articles',
-        (skip) => this.newsQuery(lang, PAGE_SIZE, skip),
+        (skip) => this.articleQuery(lang, kind, PAGE_SIZE, skip),
         4
       );
       const perYear = new Map<string, number>();
@@ -52,7 +54,9 @@ export class CbsContentService {
         perYear.set(year, (perYear.get(year) ?? 0) + 1);
       }
       const firstFullYear = [...perYear.keys()].sort().find((y) => perYear.get(y)! >= MIN_ITEMS_PER_YEAR);
-      return firstFullYear ? items.filter((i) => i.ReleaseTime >= firstFullYear) : items;
+      return items
+        .filter((i) => !firstFullYear || i.ReleaseTime >= firstFullYear)
+        .map((i) => ({ ...i, kind }));
     });
   }
 
@@ -129,13 +133,14 @@ export class CbsContentService {
     });
   }
 
-  private newsQuery(lang: AppLanguage, top: number, skip: number): Record<string, string> {
+  private articleQuery(lang: AppLanguage, kind: ArticleKind, top: number, skip: number): Record<string, string> {
     return {
       $top: String(top),
       $skip: String(skip),
       $orderby: 'ReleaseTime desc',
-      $filter: `ArticleTypeInt eq ${NEWS_ARTICLE_TYPE} and Language eq '${this.locale(lang)}'`,
-      $select: NEWS_FIELDS
+      $filter: `ArticleTypeInt eq ${ARTICLE_TYPES[kind]} and Language eq '${this.locale(lang)}'`,
+      // Summaries would double the size of the 10,000 background articles
+      $select: kind === 'news' ? `${ARTICLE_FIELDS},MetaDescription` : ARTICLE_FIELDS
     };
   }
 

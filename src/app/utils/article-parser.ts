@@ -60,8 +60,17 @@ export function parseArticleBody(article: CbsArticle, lang: AppLanguage): Parsed
   if (container) placeUnavailable(container);
 
   doc
-    .querySelectorAll('script, style, link, noscript, button, input, label, iframe, canvas, svg, img')
+    .querySelectorAll('script, style, link, noscript, button, input, label, iframe, canvas, svg')
     .forEach((el) => el.remove());
+  doc.querySelectorAll('img').forEach((img) => {
+    // Older articles have their charts as gif or png. Photos (jpg) may not be reused, see cbs.nl/copyright
+    const src = new URL(img.getAttribute('src') ?? '', 'https://www.cbs.nl');
+    if (src.protocol === 'https:' && src.hostname === 'www.cbs.nl' && /\.(gif|png)$/i.test(src.pathname)) {
+      img.setAttribute('src', src.href);
+    } else {
+      img.remove();
+    }
+  });
 
   const keyPoints: string[] = [];
   doc.querySelectorAll('aside').forEach((aside) => {
@@ -79,7 +88,7 @@ export function parseArticleBody(article: CbsArticle, lang: AppLanguage): Parsed
   doc.body.innerHTML.split(/<div data-figure="(\d+)"><\/div>/).forEach((part, i) => {
     if (i % 2 === 1) {
       blocks.push({ kind: 'figure', figure: figures[Number(part)] });
-    } else if (part.replace(/<!--.*?-->|<[^>]*>|&nbsp;|\s/gs, '')) {
+    } else if (part.replace(/<!--.*?-->|<(?!img)[^>]*>|&nbsp;|\s/gs, '')) {
       blocks.push({ kind: 'html', html: part });
     }
   });

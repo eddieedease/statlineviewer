@@ -183,9 +183,15 @@ export interface CbsNewsItem {
   UniqueId: string;
   Title: string;
   ReleaseTime: string;
-  MetaDescription: string | null;
+  MetaDescription?: string | null;
   Themes: string[] | null;
   TaxonomyTags: string[] | null;
+}
+
+export type ArticleKind = 'news' | 'background';
+
+export interface ArchiveItem extends CbsNewsItem {
+  kind: ArticleKind;
 }
 
 export interface CbsArticle extends CbsNewsItem {

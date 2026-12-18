@@ -1163,7 +1163,8 @@ export class QueryStudioComponent implements OnInit {
   readonly loadingData = signal<boolean>(false);
   readonly dataError = signal<string | null>(null);
 
-  readonly configPanelOpen = signal<boolean>(true);
+  // Below Tailwind's xl width the panel sits above the chart, so start with the result in view
+  readonly configPanelOpen = signal(window.matchMedia('(min-width: 1280px)').matches);
   readonly layoutSectionOpen = signal<boolean>(false);
   readonly activeTab = signal<'chart' | 'table' | 'info'>('chart');
   readonly openDimensionKey = signal<string | null>(null);
